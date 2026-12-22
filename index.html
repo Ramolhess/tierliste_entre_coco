@@ -7,10 +7,11 @@
 <meta name="claude:search" content="Jeu de soirée pour un couple, en français, à jouer à deux sur un seul téléphone qu'on se passe. Cinq mini-jeux s'enchaînent : Qui de nous deux, Tu préfères, La jauge de 0 à 10, des défis chronométrés de 30 secondes et un quiz à deux réponses sur les amis. Chaque joueur marque des points, un score de complicité s'affiche à la fin et le gagnant tire une récompense. Habillage papeterie de mariage : une encre olive sur papier, titres manuscrits, dessin de deux coupes qui trinquent.">
 <link rel="artifact-thumbnail" href="thumb.png">
 <meta name="theme-color" content="#fcfcf8">
+<meta name="duo-multi" content="1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="description" content="Cinq mini-jeux de couple sur un seul téléphone, avec un score.">
+<meta name="description" content="Cinq mini-jeux de couple, sur un téléphone ou sur la télé avec chacun son téléphone.">
 <meta property="og:title" content="Duo, le jeu de couple">
 <meta property="og:description" content="Cinq mini-jeux, un seul téléphone.">
 <meta property="og:image" content="https://ramolhess.github.io/tierliste_entre_coco/thumb.png">
@@ -63,6 +64,11 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .btn:active{background:var(--ink-deep)}
 .btn.ghost{background:none;color:var(--ink);border-color:var(--ink-line)}
 .btn.ghost:active{background:var(--ink-wash)}
+.multi{margin-top:1.75rem;border-top:1px solid var(--ink-line)}
+.multi .or{margin:1rem 0 0;font:500 1.35rem/1.2 var(--hand);color:var(--ink-soft)}
+.multi .btn{margin-top:.75rem}
+html.tv{font-size:clamp(18px,1.7vw,34px)}
+.tv .app{max-width:46rem;padding-top:1.5rem}
 </style>
 <section class="home" id="home">
   <span class="art" aria-hidden="true"></span>
@@ -84,7 +90,19 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
     <li><i>4</i><b>Défis chrono</b><span>30 secondes pour réussir. L'autre juge : 2 points.</span></li>
     <li><i>5</i><b>Réponse A ou B</b><span>Une question sur un pote, une seule réponse vraie. 1 point par bonne réponse. Pour l'instant : des potes inventés, pour tester.</span></li>
   </ol>
-  <button type="button" class="btn" id="go">Commencer</button>
+  <button type="button" class="btn" id="go">Jouer sur ce téléphone</button>
+  <div class="multi" id="multi" hidden>
+    <p class="or">ou sur grand écran, chacun son téléphone</p>
+    <button type="button" class="btn ghost" id="mh">Afficher sur la télé</button>
+    <button type="button" class="btn ghost" id="mj">Rejoindre avec ce téléphone</button>
+    <form id="jf" hidden>
+      <div class="fld">
+        <label for="jc">Code de la télé<input id="jc" type="text" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+        <label for="jn">Ton prénom<input id="jn" type="text" maxlength="14" autocomplete="off"></label>
+      </div>
+      <button type="submit" class="btn">Rejoindre</button>
+    </form>
+  </div>
 </section>
 
 <style>
@@ -120,6 +138,9 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
 .two .btn{margin-top:0}
 .pct{font:400 5rem/1 var(--serif);color:var(--ink)}
+.qr svg{display:block;width:11rem;height:11rem;margin:0 auto}
+.card h2.code{font-size:4.5rem;letter-spacing:.22em;margin-right:-.22em}
+.card.sent{opacity:.5;pointer-events:none}
 </style>
 <section id="game" hidden>
   <div class="sb"><div class="a" id="sa"><span></span><b>0</b></div><div class="b" id="sbb"><span></span><b>0</b></div></div>
@@ -218,7 +239,9 @@ function draw(){
 function prizeText(w){return (w<0?"Chacun ":esc(S.names[w])+" ")+PRIZES[S.prize]+"."}
 
 card.addEventListener("click",function(e){
-  var b=e.target.closest("button");if(!b)return;var act=b.dataset.act,a=first(),o=1-a;
+  var b=e.target.closest("button");if(!b)return;
+  if(role==="pad"){padTap(b);return}
+  if(role==="tv")return;var act=b.dataset.act,a=first(),o=1-a;
   if(b.dataset.v!=null){
     var v=+b.dataset.v;
     if(S.ph==="a"){S.t0=v;pass(o,"b")}
@@ -254,6 +277,179 @@ $("go").addEventListener("click",function(){
   S.decks=[deck(QUI.length,S.len),deck(PREF.length,S.len),deck(JAUGE.length,S.len),deck(DEFI.length,S.len),deck(POTES.length,Math.min(S.len,POTES.length))];
   S.g=0;S.r=0;S.sc=[0,0];S.ce=0;S.cm=0;S.t0=S.t1=null;S.prize=-1;S.ph="intro";draw();window.scrollTo(0,0);
 });
+
+/* ===== Mode télé : la télé affiche, chaque téléphone répond. Liaison en temps réel par un canal Supabase. ===== */
+var MULTI=!!document.querySelector('meta[name="duo-multi"]');
+var SBU="https://xxgvdroyuuqjefjtacft.supabase.co",SBK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh4Z3Zkcm95dXVxamVmanRhY2Z0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTg1OTcsImV4cCI6MjExMjQ5NDU5N30.2qnB9jbc2hv-D7errEH8DlJC9B7vzFvTpwXVmy-OL7I";
+var sb=null,ch=null,role=null,H=null,pad=null,myId=null;
+try{myId=localStorage.getItem("duo-id")}catch(e){}
+if(!myId){myId=Math.random().toString(36).slice(2,10);try{localStorage.setItem("duo-id",myId)}catch(e){}}
+function loadLibs(cb){
+  var need=["vendor/supabase.js","vendor/qrcode.js"],n=0;
+  if(window.supabase&&window.qrcode)return cb();
+  need.forEach(function(src){var s=document.createElement("script");s.src=src;s.onload=function(){if(++n===need.length)cb()};
+    s.onerror=function(){card.innerHTML='<div class="tag">Oups</div><h2>Le mode télé ne se charge pas</h2><p>Vérifie la connexion, puis recharge la page.</p>'};document.head.appendChild(s)});
+}
+function openChan(code,onmsg,onready){
+  sb=sb||window.supabase.createClient(SBU,SBK);
+  ch=sb.channel("duo-"+code,{config:{broadcast:{self:false}}});
+  ch.on("broadcast",{event:"m"},function(e){onmsg(e.payload)}).subscribe(function(s){if(s==="SUBSCRIBED")onready()});
+}
+function send(p){if(ch)ch.send({type:"broadcast",event:"m",payload:p})}
+function head(names,sc,prog){
+  $("home").hidden=true;$("game").hidden=false;
+  $("sa").firstElementChild.textContent=names[0]||"Joueur 1";$("sa").lastElementChild.textContent=sc[0];
+  $("sbb").firstElementChild.textContent=names[1]||"Joueur 2";$("sbb").lastElementChild.textContent=sc[1];
+  $("prog").textContent=prog;
+}
+
+/* --- Télé --- */
+function hostStart(){
+  role="tv";document.documentElement.classList.add("tv");
+  var L="ABCDEFGHJKLMNPQRSTUVWXYZ",c="";for(var i=0;i<4;i++)c+=L[Math.floor(Math.random()*L.length)];
+  H={code:c,ids:[null,null],q:0,ans:[null,null],tl:null,on:false};
+  S.names=["",""];S.sc=[0,0];S.ph="lobby";tvDraw();
+  loadLibs(function(){openChan(H.code,hostMsg,function(){H.on=true;tvDraw();setInterval(push,4000)})});
+}
+function hostMsg(m){
+  if(!m)return;
+  if(m.t==="join"){
+    var i=H.ids.indexOf(m.id);
+    if(i<0){i=H.ids.indexOf(null);if(i<0){push();return}H.ids[i]=m.id}
+    var n=String(m.name||"").trim().slice(0,14)||("Joueur "+(i+1));if(n===S.names[1-i])n+=" 2";
+    if(S.names[i]===n){push();return}
+    S.names[i]=n;H.q++;tvDraw();
+  }else if(m.t==="in"){
+    var j=H.ids.indexOf(m.id);if(j<0||m.q!==H.q)return;hostIn(j,m.a,m.v);
+  }
+}
+function hostNext(){
+  clearInterval(H.tl);S.r++;H.ans=[null,null];S.t0=S.t1=null;
+  if(S.r>=S.decks[S.g].length){S.g++;S.r=0;S.ph=S.g>4?"end":"intro"}else S.ph=S.g===3?"defi":"ask";
+}
+function hostIn(i,a,v){
+  var A=first(),B=1-A;
+  if(S.ph==="lobby"){
+    if(!/^len[468]$/.test(a)||!H.ids[0]||!H.ids[1])return;
+    S.len=+a.slice(3);S.decks=[deck(QUI.length,S.len),deck(PREF.length,S.len),deck(JAUGE.length,S.len),deck(DEFI.length,S.len),deck(POTES.length,Math.min(S.len,POTES.length))];
+    S.g=0;S.r=0;S.sc=[0,0];S.ce=0;S.cm=0;S.prize=-1;S.t0=S.t1=null;H.ans=[null,null];S.ph="intro";
+  }else if(S.ph==="intro"){
+    if(a!=="go")return;H.ans=[null,null];S.ph=S.g===3?"defi":"ask";
+  }else if(S.ph==="ask"){
+    if(H.ans[i]!=null)return;
+    H.ans[i]=a==="sl"?Math.max(0,Math.min(10,v|0)):(a==="v1"?1:0);
+    if(H.ans[0]!=null&&H.ans[1]!=null){
+      S.t0=H.ans[A];S.t1=H.ans[B];S.ph="rev";
+      if(S.g===0){S.cm+=2;if(S.t0===S.t1){S.ce+=2;add(0,1);add(1,1)}}
+      else if(S.g===1){S.cm+=2;if(S.t0===S.t1){S.ce+=2;add(B,2)}}
+      else if(S.g===2){var d=Math.abs(S.t0-S.t1),p=d===0?3:d===1?2:d===2?1:0;S.cm+=3;S.ce+=p;add(B,p)}
+      else{var tr=(cur()+S.r)%2;if(S.t0===tr)add(A,1);if(S.t1===tr)add(B,1)}
+    }
+  }else if(S.ph==="rev"){
+    if(a!=="next")return;hostNext();
+  }else if(S.ph==="defi"){
+    if(i!==B)return;
+    if(a==="timer"){clearInterval(H.tl);var t=30,tm=$("tm");if(tm){tm.textContent=t;H.tl=setInterval(function(){t--;tm.textContent=t>0?t:"Fini";if(t<=0)clearInterval(H.tl)},1000)}return}
+    if(a==="win")add(A,2);else if(a!=="lose")return;
+    hostNext();
+  }else if(S.ph==="end"){
+    if(a==="prize"){var k;do{k=Math.floor(Math.random()*PRIZES.length)}while(k===S.prize);S.prize=k}
+    else if(a==="again"){S.ph="lobby";S.sc=[0,0]}
+    else return;
+  }
+  H.q++;tvDraw();
+}
+function prompt(i){
+  var A=first(),B=1-A,G=GAMES[S.g],c;
+  if(S.ph==="lobby")return H.ids[0]&&H.ids[1]?{tag:"Tout le monde est là",title:"Quelle durée ?",btns:[["len4","Courte, 4 manches par jeu"],["len6","Normale, 6 manches par jeu"],["len8","Longue, 8 manches par jeu"]]}:{tag:"Connecté",title:"On attend l'autre joueur",wait:1};
+  if(S.ph==="intro")return{tag:"Mini-jeu "+(S.g+1)+" sur 5",title:G.n,text:G.r,btns:[["go","C'est parti"]]};
+  if(S.ph==="ask"){
+    if(H.ans[i]!=null)return{tag:G.n,title:"Réponse envoyée",text:"Regarde la télé.",wait:1};
+    c=cur();
+    if(S.g===0)return{tag:"Vote secret",title:"Qui de vous deux "+QUI[c]+" ?",btns:[["v0",S.names[0]],["v1",S.names[1]]]};
+    if(S.g===1)return{tag:i===A?"Réponse secrète":"À toi de deviner",title:i===A?"Tu préfères…":"Devine son choix",btns:[["v0",PREF[c][0]],["v1",PREF[c][1]]]};
+    if(S.g===2)return{tag:i===A?"Note secrète":"À toi de deviner",title:"De 0 à 10, à quel point "+S.names[A]+" "+JAUGE[c]+" ?",text:i===A?"Note-toi sans tricher.":"Devine sa note.",sl:1};
+    var q=POTES[c],sw=(c+S.r)%2;return{tag:"Vote secret · pote inventé",title:q[1],btns:[["v0","A. "+q[sw?3:2]],["v1","B. "+q[sw?2:3]]]};
+  }
+  if(S.ph==="rev")return{tag:"Résultat",title:"Regarde la télé",btns:[["next","Continuer"]]};
+  if(S.ph==="defi")return i===A?{tag:"Ton défi",title:DEFI[cur()],text:"30 secondes. L'autre juge.",wait:1}:{tag:"Tu juges",title:DEFI[cur()],btns:[["timer","Lancer les 30 secondes"],["win","Réussi"],["lose","Raté"]]};
+  return{tag:"Partie terminée",title:"Regarde la télé",btns:[["prize","Tirer la récompense"],["again","Rejouer"]]};
+}
+function push(){if(H&&H.on)send({t:"st",q:H.q,ids:H.ids,names:S.names,sc:S.sc,p:[prompt(0),prompt(1)]})}
+function tvDraw(){
+  var A=first(),B=1-A,h="",c;
+  if(S.ph==="lobby"||S.ph==="ask"||S.ph==="defi"){
+    head(S.names,S.sc,S.ph==="lobby"?"Mode télé":"Mini-jeu "+(S.g+1)+" sur 5 · Manche "+(S.r+1)+" sur "+S.decks[S.g].length);
+    if(S.ph==="lobby"){
+      var url=location.origin+location.pathname+"?c="+H.code,qr="";
+      if(window.qrcode){var Q=window.qrcode(0,"M");Q.addData(url);Q.make();qr='<div class="qr">'+Q.createSvgTag({cellSize:6,margin:2,scalable:true})+'</div>'}
+      h='<div class="tag">'+(H.on?"Scannez avec vos téléphones":"Connexion en cours…")+'</div>'+qr+'<h2 class="code">'+H.code+'</h2><p>Ou ouvrez cette page sur votre téléphone, touchez « Rejoindre » et tapez ce code.</p>'+
+        '<div class="res"><div><small>Joueur 1</small><b>'+(H.ids[0]?nm(0):"en attente")+'</b></div><div><small>Joueur 2</small><b>'+(H.ids[1]?nm(1):"en attente")+'</b></div></div>'+
+        (H.ids[0]&&H.ids[1]?'<div class="verdict ok">Choisissez la durée sur un téléphone.</div>':"");
+    }else if(S.ph==="ask"){
+      c=cur();
+      if(S.g===0)h='<div class="tag">Qui de nous deux ?</div><h2>Qui de vous deux '+esc(QUI[c])+' ?</h2>';
+      else if(S.g===1)h='<div class="tag">Tu préfères ?</div><h2>'+who(A)+', tu préfères…</h2><div class="res"><div><b>'+esc(PREF[c][0])+'</b></div><div><b>'+esc(PREF[c][1])+'</b></div></div><p>'+nm(B)+' devine en secret.</p>';
+      else if(S.g===2)h='<div class="tag">La jauge</div><h2>De 0 à 10, à quel point '+who(A)+' '+esc(JAUGE[c])+' ?</h2><p>'+nm(B)+' devine la note.</p>';
+      else{var q=POTES[c],sw=(c+S.r)%2;h='<div class="tag">Réponse A ou B · pote inventé</div><h2>'+esc(q[1])+'</h2><div class="res"><div><small>Réponse A</small><b>'+esc(q[sw?3:2])+'</b></div><div><small>Réponse B</small><b>'+esc(q[sw?2:3])+'</b></div></div>'}
+      h+='<div class="res"><div><small>'+nm(0)+'</small><b>'+(H.ans[0]!=null?"a répondu":"réfléchit…")+'</b></div><div><small>'+nm(1)+'</small><b>'+(H.ans[1]!=null?"a répondu":"réfléchit…")+'</b></div></div>';
+    }else{
+      h='<div class="tag">Défi pour '+nm(A)+'</div><h2>'+esc(DEFI[cur()])+'</h2><div class="big" id="tm">30</div><p>'+nm(B)+' lance le chrono et juge sur son téléphone.</p>';
+    }
+    card.innerHTML=h;
+  }else{
+    draw();
+    [].slice.call(card.querySelectorAll("button")).forEach(function(b){b.remove()});
+    var p=document.createElement("p");p.textContent="La suite se passe sur vos téléphones.";card.appendChild(p);
+  }
+  push();
+}
+
+/* --- Téléphone --- */
+function padStart(code,name){
+  role="pad";pad={code:code,name:name,st:null};
+  head([name,""],[0,0],"Partie "+code);
+  card.innerHTML='<div class="tag">Connexion</div><h2>On cherche la partie '+esc(code)+'</h2><p>La télé doit afficher ce code.</p>';
+  function hello(){send({t:"join",id:myId,name:pad.name})}
+  loadLibs(function(){openChan(code,function(m){if(m&&m.t==="st"){pad.st=m;padDraw()}},function(){hello();setInterval(function(){if(!pad.st)hello()},2500)})});
+}
+function padDraw(){
+  var st=pad.st,i=st.ids.indexOf(myId),h;
+  head(st.names,st.sc,"Partie "+pad.code);card.classList.remove("sent");
+  if(i<0){
+    if(st.ids.indexOf(null)>=0){send({t:"join",id:myId,name:pad.name});return}
+    card.innerHTML='<div class="tag">Complet</div><h2>Deux joueurs sont déjà dans cette partie</h2>';return;
+  }
+  var p=st.p[i];
+  h='<div class="tag">'+esc(p.tag)+'</div><h2>'+esc(p.title)+'</h2>'+(p.text?'<p>'+esc(p.text)+'</p>':"");
+  if(p.sl)h+='<div class="big" id="jv">5</div><input class="rng" id="jg" type="range" min="0" max="10" step="1" value="5" aria-label="Note de 0 à 10"><div class="ends"><span>0 · pas du tout</span><span>10 · à fond</span></div><button class="btn" data-a="sl">Valider</button>';
+  if(p.btns)h+='<div class="opts">'+p.btns.map(function(b,k){return '<button class="opt'+(k===0?" p0":"")+'" data-a="'+esc(b[0])+'">'+esc(b[1])+'</button>'}).join("")+'</div>';
+  card.innerHTML=h;
+  var jg=$("jg");if(jg)jg.addEventListener("input",function(){$("jv").textContent=jg.value});
+}
+function padTap(b){
+  var a=b.dataset.a;if(!a||!pad.st)return;
+  var q=pad.st.q;send({t:"in",id:myId,q:q,a:a,v:a==="sl"?+$("jg").value:null});
+  if(a==="timer")return;
+  card.classList.add("sent");setTimeout(function(){if(pad.st&&pad.st.q===q)card.classList.remove("sent")},2000);
+}
+if(MULTI){
+  $("multi").hidden=false;
+  $("mh").addEventListener("click",hostStart);
+  $("mj").addEventListener("click",function(){$("jf").hidden=false;$("jc").focus()});
+  try{$("jn").value=localStorage.getItem("duo-prenom")||""}catch(e){}
+  $("jf").addEventListener("submit",function(e){
+    e.preventDefault();
+    var c=$("jc").value.toUpperCase().replace(/[^A-Z]/g,""),n=$("jn").value.trim();
+    if(c.length!==4){$("jc").focus();return}
+    if(!n){$("jn").focus();return}
+    try{localStorage.setItem("duo-prenom",n)}catch(e2){}
+    padStart(c,n);
+  });
+  var mc=(location.search.match(/[?&]c=([A-Za-z]{4})/)||[])[1];
+  if(mc){$("jf").hidden=false;$("jc").value=mc.toUpperCase();setTimeout(function(){$("multi").scrollIntoView();$("jn").focus()},50)}
+}
+
 function start(d){
   if(d&&d.ph){for(var k in S)if(k in d)S[k]=d[k]}
   else{try{var n=JSON.parse(localStorage.getItem("duo-noms"));if(n){S.names=[n[0]||"",n[1]||""]}}catch(e){}}
