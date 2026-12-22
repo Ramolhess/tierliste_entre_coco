@@ -327,8 +327,20 @@ function hostNext(){
   clearInterval(H.tl);S.r++;H.ans=[null,null];S.t0=S.t1=null;
   if(S.r>=S.decks[S.g].length){S.g++;S.r=0;S.ph=S.g>4?"end":"intro"}else S.ph=S.g===3?"defi":"ask";
 }
+function actor(i){
+  var A=first(),B=1-A;
+  if(!H.solo)return i;
+  if(S.ph==="ask")return H.ans[A]==null?A:B;
+  if(S.ph==="defi")return B;
+  return i;
+}
 function hostIn(i,a,v){
   var A=first(),B=1-A;
+  if(S.ph==="lobby"&&a==="solo"){
+    if(H.ids[0]&&H.ids[1])return;
+    var o=1-i;H.solo=true;H.ids[o]="solo";S.names[o]=S.names[i]==="Marie"?"Tom":"Marie";H.q++;tvDraw();return;
+  }
+  i=actor(i);
   if(S.ph==="lobby"){
     if(!/^len[468]$/.test(a)||!H.ids[0]||!H.ids[1])return;
     S.len=+a.slice(3);S.decks=[deck(QUI.length,S.len),deck(PREF.length,S.len),deck(JAUGE.length,S.len),deck(DEFI.length,S.len),deck(POTES.length,Math.min(S.len,POTES.length))];
@@ -361,7 +373,7 @@ function hostIn(i,a,v){
 }
 function prompt(i){
   var A=first(),B=1-A,G=GAMES[S.g],c;
-  if(S.ph==="lobby")return H.ids[0]&&H.ids[1]?{tag:"Tout le monde est là",title:"Quelle durée ?",btns:[["len4","Courte, 4 manches par jeu"],["len6","Normale, 6 manches par jeu"],["len8","Longue, 8 manches par jeu"]]}:{tag:"Connecté",title:"On attend l'autre joueur",wait:1};
+  if(S.ph==="lobby")return H.ids[0]&&H.ids[1]?{tag:"Tout le monde est là",title:"Quelle durée ?",btns:[["len4","Courte, 4 manches par jeu"],["len6","Normale, 6 manches par jeu"],["len8","Longue, 8 manches par jeu"]]}:{tag:"Connecté",title:"On attend l'autre joueur",text:"Ou jouez à deux avec ce seul téléphone : la télé affiche, vous vous le passez.",btns:[["solo","Jouer avec ce seul téléphone"]]};
   if(S.ph==="intro")return{tag:"Mini-jeu "+(S.g+1)+" sur 5",title:G.n,text:G.r,btns:[["go","C'est parti"]]};
   if(S.ph==="ask"){
     if(H.ans[i]!=null)return{tag:G.n,title:"Réponse envoyée",text:"Regarde la télé.",wait:1};
@@ -375,7 +387,12 @@ function prompt(i){
   if(S.ph==="defi")return i===A?{tag:"Ton défi",title:DEFI[cur()],text:"30 secondes. L'autre juge.",wait:1}:{tag:"Tu juges",title:DEFI[cur()],btns:[["timer","Lancer les 30 secondes"],["win","Réussi"],["lose","Raté"]]};
   return{tag:"Partie terminée",title:"Regarde la télé",btns:[["prize","Tirer la récompense"],["again","Rejouer"]]};
 }
-function push(){if(H&&H.on)send({t:"st",q:H.q,ids:H.ids,names:S.names,sc:S.sc,p:[prompt(0),prompt(1)]})}
+function push(){
+  if(!H||!H.on)return;
+  var p=[prompt(0),prompt(1)];
+  if(H.solo){var k=actor(H.ids[0]==="solo"?1:0),sp=prompt(k);if(S.ph==="ask"||S.ph==="defi")sp.tag="Au tour de "+S.names[k]+" · "+sp.tag;p=[sp,sp]}
+  send({t:"st",q:H.q,ids:H.ids,names:S.names,sc:S.sc,p:p});
+}
 function tvDraw(){
   var A=first(),B=1-A,h="",c;
   if(S.ph==="lobby"||S.ph==="ask"||S.ph==="defi"){
@@ -385,7 +402,7 @@ function tvDraw(){
       if(window.qrcode){var Q=window.qrcode(0,"M");Q.addData(url);Q.make();qr='<div class="qr">'+Q.createSvgTag({cellSize:6,margin:2,scalable:true})+'</div>'}
       h='<div class="tag">'+(H.on?"Scannez avec vos téléphones":"Connexion en cours…")+'</div>'+qr+'<h2 class="code">'+H.code+'</h2><p>Ou ouvrez cette page sur votre téléphone, touchez « Rejoindre » et tapez ce code.</p>'+
         '<div class="res"><div><small>Joueur 1</small><b>'+(H.ids[0]?nm(0):"en attente")+'</b></div><div><small>Joueur 2</small><b>'+(H.ids[1]?nm(1):"en attente")+'</b></div></div>'+
-        (H.ids[0]&&H.ids[1]?'<div class="verdict ok">Choisissez la durée sur un téléphone.</div>':"");
+        (H.ids[0]&&H.ids[1]?'<div class="verdict ok">Choisissez la durée sur un téléphone.</div>':(H.ids[0]||H.ids[1]?'<div class="verdict">Un seul téléphone ? Touchez « Jouer avec ce seul téléphone ».</div>':""));
     }else if(S.ph==="ask"){
       c=cur();
       if(S.g===0)h='<div class="tag">Qui de nous deux ?</div><h2>Qui de vous deux '+esc(QUI[c])+' ?</h2>';
